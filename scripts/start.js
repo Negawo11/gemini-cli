@@ -20,7 +20,7 @@
 import { spawn, execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -56,7 +56,26 @@ if (process.env.DEBUG && !sandboxCommand) {
 }
 
 nodeArgs.push(join(root, 'packages', 'cli'));
-nodeArgs.push(...process.argv.slice(2));
+
+let cwd = process.cwd();
+const args = process.argv.slice(2);
+const dirIndex = args.indexOf('--dir');
+
+if (dirIndex !== -1) {
+  cwd = args[dirIndex + 1];
+  args.splice(dirIndex, 2);
+} else if (args.length > 0) {
+  try {
+    const stats = statSync(args[0]);
+    if (stats.isDirectory()) {
+      cwd = args[0];
+      args.splice(0, 1);
+    }
+  } catch (e) {
+    // ignore, not a valid path
+  }
+}
+nodeArgs.push(...args);
 
 const env = {
   ...process.env,
@@ -69,7 +88,7 @@ if (process.env.DEBUG) {
   // than the relaunched process making it harder to debug.
   env.GEMINI_CLI_NO_RELAUNCH = 'true';
 }
-const child = spawn('node', nodeArgs, { stdio: 'inherit', env });
+const child = spawn('node', nodeArgs, { stdio: 'inherit', env, cwd });
 
 child.on('close', (code) => {
   process.exit(code);
